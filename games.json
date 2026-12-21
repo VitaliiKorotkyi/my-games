@@ -1,0 +1,23 @@
+[
+  {
+    "id": "rusty-convoy",
+    "title": "Ржавый Конвой",
+    "description": "Ведите бронированный тягач по пустошам. Собирайте экипаж, перестраивайте прицеп и отправляйтесь в рейды.",
+    "cover": "games/rusty-convoy/art/1.webp",
+    "path": "games/rusty-convoy/index.html"
+  },
+  {
+    "id": "nexus-fall",
+    "title": "Nexus Fall",
+    "description": "Спасайте выживших на вылазках, развивайте подземную колонию и держите оборону последнего форпоста.",
+    "cover": "games/nexus-fall/cover.png",
+    "path": "games/nexus-fall/index.html"
+  },
+  {
+    "id": "last-lighthouse",
+    "title": "Последний маяк",
+    "description": "Защитите поселение от бесконечных волн. Развивайте производство и ведите его через пять эпох, от рыцарей до звёздных кораблей.",
+    "cover": "games/last-lighthouse/cover.png",
+    "path": "games/last-lighthouse/index.html"
+  }
+]
