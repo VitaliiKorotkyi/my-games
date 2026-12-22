@@ -53,15 +53,37 @@ function renderPlayer(games) {
   direct.href = frame.src;
   direct.hidden = false;
   fullscreen.disabled = false;
+  const stage = document.querySelector('#game-stage');
+  const exit = document.querySelector('#exit-fullscreen');
+  const expanded = () => document.fullscreenElement === stage ||
+    stage.classList.contains('expanded');
+  function syncFullscreen() {
+    const active = expanded();
+    exit.hidden = !active;
+    document.body.classList.toggle('game-expanded', active);
+  }
   fullscreen.addEventListener('click', async () => {
     try {
-      if (!frame.requestFullscreen || !document.fullscreenEnabled) throw new Error();
-      await frame.requestFullscreen();
-      frame.focus();
+      if (stage.requestFullscreen && document.fullscreenEnabled) {
+        await stage.requestFullscreen();
+      }
     } catch {
-      status.textContent = 'Полноэкранный режим недоступен. Откройте игру в отдельной вкладке.';
-      status.hidden = false;
+      // Some mobile browsers decline fullscreen even when the API is present.
     }
+    if (document.fullscreenElement !== stage) stage.classList.add('expanded');
+    syncFullscreen();
+    frame.focus();
+  });
+  async function leaveFullscreen() {
+    if (document.fullscreenElement === stage) await document.exitFullscreen();
+    stage.classList.remove('expanded');
+    syncFullscreen();
+    fullscreen.focus();
+  }
+  exit.addEventListener('click', leaveFullscreen);
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && stage.classList.contains('expanded')) leaveFullscreen();
   });
   status.hidden = true;
 }
