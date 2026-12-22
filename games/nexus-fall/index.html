@@ -112,6 +112,32 @@ body:not([data-mode=tb]) .t{display:none!important}
 body[data-mode=tb] .rt{display:none!important}
 @media(max-width:700px){#mini{width:110px;height:110px}#clockbox{top:192px}#bag{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#touch-controls,.touch-keys{display:none}
+@media(any-pointer:coarse){
+ #view canvas,#touch-controls{touch-action:none}
+ body:is([data-mode=base],[data-mode=fight],[data-mode=tb]) #touch-controls{display:flex}
+ body:has(#modal:not([hidden])) #touch-controls,body:has(#intro) #touch-controls{display:none}
+ #touch-controls{position:fixed;inset:auto 8px max(8px,env(safe-area-inset-bottom)) 8px;z-index:5;justify-content:space-between;align-items:end;gap:6px;pointer-events:none;user-select:none}
+ #touch-controls button,#touch-controls summary,#touch-controls details[open] .touch-more{pointer-events:auto}
+ #touch-controls button,#touch-controls summary{min-width:44px;min-height:44px;padding:4px 6px;background:#25241fee;border-radius:6px;font-size:12px}
+ #touch-controls button.is-held{background:#65522d}
+ #touch-controls summary{display:grid;place-items:center;cursor:pointer;border:1px solid var(--line)}
+ .touch-move{display:grid;grid-template-columns:repeat(3,44px);gap:3px}
+ .touch-move button:first-child{grid-column:2}
+ .touch-move button:nth-child(2){grid-column:1}
+ .touch-actions{display:grid;grid-template-columns:repeat(2,minmax(44px,auto));gap:3px;align-items:end}
+ .touch-actions details{position:relative}
+ .touch-more{position:absolute;right:0;bottom:calc(100% + 4px);display:grid;grid-template-columns:repeat(2,max-content);gap:4px;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+ body[data-mode=base] #prompt{bottom:111px}
+ body[data-mode=fight] #prompt{bottom:220px}
+ #tbbar{width:min(540px,calc(100% - 20px));bottom:120px;gap:4px;padding:5px}
+ #tbbar button{padding:4px 8px}
+ .desktop-keys{display:none}
+ .touch-keys{display:block}
+ #vitals,#weap,#bag,#bbtn{bottom:111px}
+ #vitals,#weap{width:calc(50vw - 20px);min-width:0}
+ #bag,#bbtn,body[data-mode=tb] .touch-move,body[data-mode=tb] .touch-actions>button,body[data-mode=tb] .touch-actions .touch-more .f{display:none}
+}
 </style>
 </head>
 <body data-mode="menu">
@@ -145,6 +171,31 @@ body[data-mode=tb] .rt{display:none!important}
 <div id="banner" class="hud"></div>
 <div id="toast" class="hud"></div>
 <div id="modal" class="hud" hidden><div class="card" id="mcard"></div></div>
+
+<div id="touch-controls" aria-label="Сенсорное управление">
+ <div class="touch-move" role="group" aria-label="Движение">
+  <button data-hold="KeyW" aria-label="Вперёд">↑</button>
+  <button data-hold="KeyA" aria-label="Влево">←</button>
+  <button data-hold="KeyS" aria-label="Назад">↓</button>
+  <button data-hold="KeyD" aria-label="Вправо">→</button>
+ </div>
+ <div class="touch-actions" role="group" aria-label="Действия">
+  <button data-hold="KeyE">Действие</button>
+  <button class="f" data-key="Space">Рывок</button>
+  <button class="f" data-key="KeyR">Зарядить</button>
+  <details>
+   <summary>Ещё</summary>
+   <div class="touch-more">
+    <button data-key="KeyC">Персонаж</button><button data-key="Escape">Пауза</button>
+    <button class="f" data-key="Equal" aria-label="Приблизить">Зум +</button><button class="f" data-key="Minus" aria-label="Отдалить">Зум −</button>
+    <button class="f" data-key="KeyQ">Граната</button><button class="f" data-key="KeyH">Лечение</button>
+    <button class="f" data-key="KeyX">Стимулятор</button><button class="f" data-key="KeyF">Ярость</button>
+    <button class="f" data-key="Digit1">Оружие 1</button><button class="f" data-key="Digit2">Оружие 2</button>
+    <button class="f" data-hold="ShiftLeft">Бег</button><button class="f" data-action="rocket">Ракета</button>
+   </div>
+  </details>
+ </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
@@ -756,9 +807,44 @@ const K={};const mouse={x:0,y:0,down:false},aim=new V3();const ray=new THREE.Ray
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;K[e.code]=true;onKey(e)});
 addEventListener('keyup',e=>{K[e.code]=false});
 addEventListener('blur',()=>{for(const k in K)K[k]=false;mouse.down=false});
-renderer.domElement.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
-renderer.domElement.addEventListener('pointerdown',e=>{audio();mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;onClick()}if(e.button===2&&R&&R.p&&R.p.vehicle)rocket()});
-addEventListener('pointerup',e=>{if(e.button===0)mouse.down=false});
+const touchControls=$('touch-controls');
+const touchButtons=new Map();
+let aimPointer=null;
+function releaseTouchButton(e){
+ const button=touchButtons.get(e.pointerId);
+ if(!button)return;
+ touchButtons.delete(e.pointerId);
+ K[button.dataset.hold]=false;
+ button.classList.remove('is-held');
+}
+touchControls.addEventListener('pointerdown',e=>{
+ const button=e.target.closest('button[data-hold]');
+ if(!button||e.button!==0||[...touchButtons.values()].includes(button))return;
+ audio();button.setPointerCapture(e.pointerId);touchButtons.set(e.pointerId,button);
+ K[button.dataset.hold]=true;button.classList.add('is-held');
+});
+touchControls.addEventListener('click',e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ if(button.dataset.key)onKey({code:button.dataset.key,repeat:false});
+ if(button.dataset.action==='rocket'&&R&&R.p&&R.p.vehicle)rocket();
+ if(!button.dataset.hold&&button.closest('details'))button.closest('details').open=false;
+});
+function resetTouch(){
+ for(const pointerId of touchButtons.keys())releaseTouchButton({pointerId});
+ if(aimPointer!==null)mouse.down=false;
+ aimPointer=null;
+}
+addEventListener('blur',resetTouch);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetTouch()});
+function finishPointer(e){
+ releaseTouchButton(e);
+ if(e.pointerId===aimPointer){aimPointer=null;mouse.down=false}
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])addEventListener(event,finishPointer);
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&e.pointerId!==aimPointer)return;mouse.x=e.clientX;mouse.y=e.clientY});
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){if(aimPointer!==null)return;aimPointer=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId)}audio();mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;onClick()}if(e.button===2&&R&&R.p&&R.p.vehicle)rocket()});
+addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&e.button===0)mouse.down=false});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 let ZOOM=.8;const zoomBy=k=>ZOOM=clamp(ZOOM*k,.35,1.4);
 renderer.domElement.addEventListener('wheel',e=>{if(R&&R.p&&!R.enc&&!R.p.vehicle&&mode==='fight'&&!e.shiftKey)selectWeapon(R.p.wi+(e.deltaY>0?1:-1));else zoomBy(e.deltaY>0?1.12:1/1.12)},{passive:true});
@@ -981,7 +1067,7 @@ let gridCanvas=null;
 function drawGridMap(){gridCanvas=document.createElement('canvas');gridCanvas.width=GW;gridCanvas.height=GH;const x=gridCanvas.getContext('2d');x.fillStyle='#2a2620';x.fillRect(0,0,GW,GH);x.fillStyle='#6b6458';for(let j=0;j<GH;j++)for(let i=0;i<GW;i++)if(!R.grid[j*GW+i])x.fillRect(i,j,1,1)}
 function enterBase(at){closeModal();newWorld();R=mkR('base');R.grid=makeGrid();R.B={x0:-38,x1:38,z0:-70,z1:34};setLighting('mine');buildMine(false);
  const p=newPlayer(false,false);p.pos.set(...(at||[0,0,-25]));p.obj.position.copy(p.pos);camTarget.copy(p.pos);setMode('base');dailyCheck();topBar();baseHud();tutMark();$('bossbar').style.display='none';setTimeout(storyCheck,800)}
-function baseHud(){const forced=G.day%5===0;$('bhud').innerHTML=`<b>${STAGES[G.mach.hq]}</b> · день ${G.day}<div class="dim">WASD — ходить · E — станок · C — персонаж</div>${G.sp?`<div style="color:var(--xeno)">Есть очки навыков: ${G.sp}</div>`:''}${G.hungry?'<div style="color:var(--bad)">Голод: -20% HP на вылазке. Улучши кухню.</div>':''}<div>Выжившие ${bedN()}/${beds()} · конвейер ${G.col.belt.length} · КП → «Выжившие»</div>${forced?'<div style="color:var(--acc)">Разведка: сегодня волна идёт на шахту! Карта вылазок — у ворот.</div>':'<div class="dim">Выход на вылазку — карта у ворот.</div>'}${STORY[G.story]&&!G.tut?`<div style="color:var(--acc)">Сюжет: ${STORY[G.story].goal}</div>`:''}${G.daily?`<div>Задачи дня: ${G.daily.tasks.filter(t=>t.got).length}/3${dReady()?` · <b style="color:var(--good)">награда ждёт в КП</b>`:''}</div>`:''}${TUT[G.tut]?`<div class="tut">${TUT[G.tut]}</div>`:''}`}
+function baseHud(){const forced=G.day%5===0;$('bhud').innerHTML=`<b>${STAGES[G.mach.hq]}</b> · день ${G.day}<div class="dim desktop-keys">WASD — ходить · E — станок · C — персонаж</div><div class="dim touch-keys">Стрелки — ходить · «Действие» — станок · «Ещё» — персонаж</div>${G.sp?`<div style="color:var(--xeno)">Есть очки навыков: ${G.sp}</div>`:''}${G.hungry?'<div style="color:var(--bad)">Голод: -20% HP на вылазке. Улучши кухню.</div>':''}<div>Выжившие ${bedN()}/${beds()} · конвейер ${G.col.belt.length} · КП → «Выжившие»</div>${forced?'<div style="color:var(--acc)">Разведка: сегодня волна идёт на шахту! Карта вылазок — у ворот.</div>':'<div class="dim">Выход на вылазку — карта у ворот.</div>'}${STORY[G.story]&&!G.tut?`<div style="color:var(--acc)">Сюжет: ${STORY[G.story].goal}</div>`:''}${G.daily?`<div>Задачи дня: ${G.daily.tasks.filter(t=>t.got).length}/3${dReady()?` · <b style="color:var(--good)">награда ждёт в КП</b>`:''}</div>`:''}${TUT[G.tut]?`<div class="tut">${TUT[G.tut]}</div>`:''}`}
 function updNpcs(dt){for(const n of npcs){if(n.w>0){n.w-=dt;continue}if(dist(n.o.position,n.t)<.5){n.t.set(rnd(-14,14),0,-31+rnd(-7,7));n.w=rnd(1,4);continue}const dir=new V3().subVectors(n.t,n.o.position).setY(0).normalize();n.o.position.addScaledVector(dir,dt*1.5);collide(n.o.position,.4);n.o.rotation.y=Math.atan2(dir.x,dir.z);const s=Math.sin(T*9+n.w)*.5;n.o.userData.lL.rotation.x=s;n.o.userData.lR.rotation.x=-s}}
 function updBaseFx(dt){for(const f of baseFx){if(f.kind==='fire'){const k=.8+Math.random()*.4;f.f.scale.setScalar(1.3*k);f.l.intensity=1.8*k;if(Math.random()<dt*6)spawnFx(f.g.localToWorld(f.o.clone()),{tex:smokeTex,add:false,color:0x403a34,size:.8,grow:1.2,life:2.5,vel:new V3(rnd(-.2,.2),1.2,rnd(-.2,.2)),opacity:.55})}
  else if(f.kind==='spark'){if(Math.random()<dt*2.5)for(let i=0;i<5;i++)spawnFx(f.p.clone(),{tex:glowTex,add:true,color:0xffc860,size:.12,grow:.2,life:.5,vel:new V3(rnd(-1.5,1.5),rnd(.5,2.5),rnd(-1.5,1.5))})}
@@ -1904,7 +1990,7 @@ function playIntro(done){if($('intro'))return;const o=document.createElement('di
  go();requestAnimationFrame(frame)}
 function heroPick(){modal(`<h2>Кто ты?</h2><p class="dim">Класс героя влияет на бой и развитие колонии.</p>${Object.keys(HEROES).map(k=>`<div class="row"><div><b>${HEROES[k][0]}</b><small>${HEROES[k][1]}</small></div><button class="pri" data-a="hero" data-x="${k}">Выбрать</button></div>`).join('')}`,true);}
 function titleScreen(){setMode('menu');UI.view='title';const has_=!!load();modal(`<div id="title"><h1>NEXUS FALL</h1><p style="font-size:18px;margin:10px 0 4px">Последний форпост человечества — заброшенная шахта.</p><p class="dim">Добывай лут на поверхности, перерабатывай его на станках, производи патроны, оружие, броню и модули, укрепляй вход турелями.</p>
- <div class="keys"><span><b>WASD</b> — движение</span><span><b>Мышь / ЛКМ</b> — прицел и огонь</span><span><b>E</b> — станок, обыск, разбор</span><span><b>C</b> — персонаж, навыки, технологии</span><span><b>Shift / Пробел</b> — бег / рывок</span><span><b>R · 1–2</b> — перезарядка, оружие</span><span><b>Q · H · X</b> — граната, лечение, стим</span><span><b>Esc</b> — пауза</span></div>
+ <p class="touch-keys">Стрелки — движение, «Действие» — станок или обыск. Удерживайте палец на поле, чтобы целиться и стрелять. В пошаговом бою коснитесь цели.</p><div class="keys desktop-keys"><span><b>WASD</b> — движение</span><span><b>Мышь / ЛКМ</b> — прицел и огонь</span><span><b>E</b> — станок, обыск, разбор</span><span><b>C</b> — персонаж, навыки, технологии</span><span><b>Shift / Пробел</b> — бег / рывок</span><span><b>R · 1–2</b> — перезарядка, оружие</span><span><b>Q · H · X</b> — граната, лечение, стим</span><span><b>Esc</b> — пауза</span></div>
  <p style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${has_?'<button class="pri" data-a="cont">Продолжить</button>':''}<button ${has_?'':'class="pri"'} data-a="new">${has_?'Новая игра':'Начать'}</button><button data-a="intro">Предыстория</button></p><p class="dim" id="newwarn" style="font-size:13px"></p></div>`,true)}
 function refresh(){topBar();if(mode==='base')baseHud();if($('modal').hidden)return;if(UI.view==='char')renderChar();else if(UI.view==='mach')renderMach();else if(UI.view==='sock')openSock(UI.sock);else if(UI.view==='mis')openMissions()}
 function craftDone(it,name){if(putItem(it)){toast(`Готово: ${name}`);sfx('craft');return true}toast('Нет места ни в инвентаре, ни на складе');return false}
